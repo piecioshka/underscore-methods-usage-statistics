@@ -41,13 +41,20 @@ module.exports = {
         return list;
     },
 
-    print: function (matchesNumber) {
+    // `summary` is `{ scanned, matched, methods }` from the analyzer.
+    print: function (summary) {
+        summary = summary || {};
+
         console.log('Report: Underscore.js methods usage statistics:');
 
         _.each(list, function (item) {
             console.log(' - ' + item.quantity + ' ' + item.value);
         });
 
-        console.log('\nAnalyze ' + matchesNumber + ' files.');
+        if (summary.methods > list.length) {
+            console.log('\nShowing the top ' + list.length + ' of ' + summary.methods + ' methods.');
+        }
+
+        console.log('\nFound calls in ' + (summary.matched || 0) + ' of ' + (summary.scanned || 0) + ' files.');
     }
 };

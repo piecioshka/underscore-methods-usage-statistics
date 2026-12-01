@@ -12,10 +12,16 @@
 
 ![](demo/underscore-methods-usage-statistics.gif)
 
-All idea is to grep files with simple regular expression to find all instances of any underscore method called.
-Display simple report after process completed.
+Scan the code files of a project for every Underscore.js method call and display a ranking of the methods with the number of calls.
 
-Every call (`_.map(`) and property access (`_.map.call`) is counted, also many in one line and nested ones (`_.filter(_.map(x, f), g)` counts both `filter` and `map`). Directories `node_modules` and `.git` and binary files are skipped.
+- Every call (`_.map(`) and property access (`_.map.call`) is counted, also many in one line and nested ones (`_.filter(_.map(x, f), g)` counts both `filter` and `map`).
+- Only code files are scanned in directories: `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts`, `.tsx`, `.vue`, `.svelte`, `.html`, `.htm`. Change the list with `--ext` (e.g. `--ext js,ejs` for Underscore templates). A file given directly as an argument is scanned whatever its extension.
+- In code files with the default extensions, comments (`//`, `/* */`, and `<!-- -->` in HTML, Vue and Svelte files) and the contents of string and regular expression literals are not counted, so `"_.map(x)"` in a string is skipped. Expressions inside template literals (`` `${_.map(x)}` ``) are code and are counted. Files with other extensions (added with `--ext` or given directly) are counted as they are.
+- Directories `node_modules` and `.git`, binary files and symbolic links to directories are skipped.
+- Pure Node.js, no system `grep` needed, so it works the same on Linux, macOS and Windows.
+
+> [!NOTE]
+> Comments and strings are removed by a small tokenizer, not a full JavaScript parser. A `/` is taken as a regular expression when it follows an operator, an opening bracket, `;`, `}` or a keyword like `return`, otherwise as a division, so rare code like `a = {} / 2` or `if (x) /re/.test(y)` can be read wrong. Quotes in HTML text (`don't`) can hide the rest of that line.
 
 ![](https://underscorejs.org/docs/images/underscore.png)
 
@@ -31,7 +37,19 @@ npm install -g underscore-methods-usage-statistics
 underscore-methods-usage-statistics ~/projects/sample-project/
 ```
 
-Options: `-h, --help` shows the usage, `-v, --version` prints the version.
+```bash
+underscore-methods-usage-statistics [options] [path...]
+```
+
+Give any number of files and directories (default: the current directory); the report covers all of them, and a file reached by many paths is counted once.
+
+Options:
+
+- `--ext <list>` - comma-separated extensions to scan in directories (replaces the default list; may be repeated),
+- `-h, --help` - show the usage,
+- `-v, --version` - print the version.
+
+The last line says in how many of the scanned files at least one call was found. The report lists up to 100 methods; when there are more, it says how many were left out. A missing path ends with exit code 1, an unknown option with exit code 2.
 
 ```
 Report: Underscore.js methods usage statistics:
@@ -60,7 +78,7 @@ Report: Underscore.js methods usage statistics:
  - 1 each
  - 1 isNull
 
-Analyze 123 files.
+Found calls in 48 of 123 files.
 ```
 
 ## License

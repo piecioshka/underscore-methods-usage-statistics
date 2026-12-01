@@ -3,6 +3,7 @@
 var path = require('path');
 var analyzer = require('../../../src/analyzer');
 var collection = require('../../../src/collection');
+var source = require('../../../src/source');
 var childProcess = require('child_process');
 
 var fs = require('fs');
@@ -31,52 +32,45 @@ function counts() {
 }
 
 describe('General', function () {
-    var originalExecFile;
-
     beforeEach(function () {
-        originalExecFile = childProcess.execFile;
         collection.list.length = 0;
     });
 
     afterEach(function () {
-        childProcess.execFile = originalExecFile;
         collection.list.length = 0;
     });
 
     it('should be an object', function () {
         expect(analyzer).toEqual(jasmine.any(Object));
         expect(analyzer.setup).toEqual(jasmine.any(Function));
-        expect(analyzer.parse).toEqual(jasmine.any(Function));
         expect(analyzer.analyze).toEqual(jasmine.any(Function));
     });
 
-    it('should parse grep output into underscore method statistics', function () {
-        var files = analyzer.parse([
-            'lib/demo.js\0var a = _.map(b);',
-            'lib/demo.js\0 _.filter(c);',
-            'lib/other.js\0_.map(d);',
-            ''
-        ]);
-
-        expect(counts()).toEqual({ map: 2, filter: 1 });
-        expect(files).toEqual(2);
-    });
-
-    it('should keep a colon in the file name', function () {
-        var files = analyzer.parse(['a:b.js\0_.each(x);', 'a:b.js\0 _.each(y);']);
-
-        expect(counts()).toEqual({ each: 2 });
-        expect(files).toEqual(1);
-    });
-
     it('should count nested calls in one line', function () {
-        analyzer.parse(['a.js\0_.filter(_.map(x, f), g);']);
+        expect(source.findCalls('_.filter(_.map(x, f), g);')).toEqual(['filter', 'map']);
+    });
 
-        expect(counts()).toEqual({ filter: 1, map: 1 });
+    it('should keep the code and newlines when masking comments and strings', function () {
+        var code = 'a(/* x */ "y", `z ${_.map(b)}`); // c\nd();';
+        var masked = source.maskSource(code);
+
+        expect(masked.length).toEqual(code.length);
+        expect(masked.split('\n').length).toEqual(2);
+        expect(source.findCalls(masked)).toEqual(['map']);
+        expect(masked).toContain('d();');
+    });
+
+    it('should take a slash after a postfix increment as a division', function () {
+        expect(source.findCalls(source.maskSource('a++ / 2; _.map(b); c / 3;'))).toEqual(['map']);
+    });
+
+    it('should remove HTML comments only in markup files', function () {
+        expect(source.findCalls(source.maskSource('<!-- _.map(a) -->', { markup: true }))).toEqual([]);
+        expect(source.findCalls(source.maskSource('<!-- _.map(a) -->'))).toEqual(['map']);
     });
 
     it('should count every nested and chained call in a project', function (done) {
-        analyzer.analyze(path.join(fixtures, 'nested'), function (error, files) {
+        analyzer.analyze(path.join(fixtures, 'nested'), function (error, summary) {
             expect(error).toBe(null);
             expect(counts()).toEqual({
                 filter: 1,
@@ -88,25 +82,19 @@ describe('General', function () {
                 uniq: 1,
                 size: 1
             });
-            expect(files).toEqual(1);
+            expect(summary.matched).toEqual(1);
+            expect(summary.scanned).toEqual(1);
             done();
         });
     });
 
-    it('should pass the path to grep as a literal operand', function () {
-        var args = analyzer.grepArgs('-src');
-
-        expect(args.indexOf('-e')).toBeGreaterThan(-1);
-        expect(args[args.length - 2]).toEqual('--');
-        expect(args[args.length - 1]).toEqual('-src');
-    });
-
     it('should count every call, also many in one line', function (done) {
-        analyzer.analyze(path.join(fixtures, 'project'), function (error, files) {
+        analyzer.analyze(path.join(fixtures, 'project'), function (error, summary) {
             expect(error).toBe(null);
             // `_.identity` is passed as a reference, not called, so it is skipped.
             expect(counts()).toEqual({ map: 2, each: 1, property: 1, size: 1 });
-            expect(files).toEqual(2);
+            expect(summary.matched).toEqual(2);
+            expect(summary.scanned).toEqual(2);
             done();
         });
     });
@@ -130,10 +118,11 @@ describe('General', function () {
     });
 
     it('should return an empty report when nothing matches', function (done) {
-        analyzer.analyze(path.join(fixtures, 'empty'), function (error, files) {
+        analyzer.analyze(path.join(fixtures, 'empty'), function (error, summary) {
             expect(error).toBe(null);
             expect(collection.list).toEqual([]);
-            expect(files).toEqual(0);
+            expect(summary.matched).toEqual(0);
+            expect(summary.scanned).toEqual(1);
             done();
         });
     });
