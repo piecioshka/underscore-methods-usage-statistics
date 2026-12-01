@@ -2,7 +2,6 @@
 
 var path = require('path');
 var analyzer = require('../../../src/analyzer');
-var collection = require('../../../src/collection');
 var source = require('../../../src/source');
 var childProcess = require('child_process');
 
@@ -23,23 +22,15 @@ function createProjectWithNodeModules() {
     return dir;
 }
 
-function counts() {
+function counts(summary) {
     var result = {};
-    collection.list.forEach(function (item) {
+    summary.list.forEach(function (item) {
         result[item.value] = item.quantity;
     });
     return result;
 }
 
 describe('General', function () {
-    beforeEach(function () {
-        collection.list.length = 0;
-    });
-
-    afterEach(function () {
-        collection.list.length = 0;
-    });
-
     it('should be an object', function () {
         expect(analyzer).toEqual(jasmine.any(Object));
         expect(analyzer.setup).toEqual(jasmine.any(Function));
@@ -72,7 +63,7 @@ describe('General', function () {
     it('should count every nested and chained call in a project', function (done) {
         analyzer.analyze(path.join(fixtures, 'nested'), function (error, summary) {
             expect(error).toBe(null);
-            expect(counts()).toEqual({
+            expect(counts(summary)).toEqual({
                 filter: 1,
                 map: 1,
                 chain: 2,
@@ -92,7 +83,7 @@ describe('General', function () {
         analyzer.analyze(path.join(fixtures, 'project'), function (error, summary) {
             expect(error).toBe(null);
             // `_.identity` is passed as a reference, not called, so it is skipped.
-            expect(counts()).toEqual({ map: 2, each: 1, property: 1, size: 1 });
+            expect(counts(summary)).toEqual({ map: 2, each: 1, property: 1, size: 1 });
             expect(summary.matched).toEqual(2);
             expect(summary.scanned).toEqual(2);
             done();
@@ -100,19 +91,19 @@ describe('General', function () {
     });
 
     it('should not count identifiers ending with an underscore', function (done) {
-        analyzer.analyze(path.join(fixtures, 'project'), function () {
-            expect(counts().bar).toBeUndefined();
-            expect(counts().a).toBeUndefined();
+        analyzer.analyze(path.join(fixtures, 'project'), function (error, summary) {
+            expect(counts(summary).bar).toBeUndefined();
+            expect(counts(summary).a).toBeUndefined();
             done();
         });
     });
 
     it('should skip node_modules', function (done) {
         var dir = createProjectWithNodeModules();
-        analyzer.analyze(dir, function () {
+        analyzer.analyze(dir, function (error, summary) {
             fs.rmSync(dir, { recursive: true, force: true });
-            expect(counts().zip).toBeUndefined();
-            expect(counts().map).toEqual(2);
+            expect(counts(summary).zip).toBeUndefined();
+            expect(counts(summary).map).toEqual(2);
             done();
         });
     });
@@ -120,9 +111,62 @@ describe('General', function () {
     it('should return an empty report when nothing matches', function (done) {
         analyzer.analyze(path.join(fixtures, 'empty'), function (error, summary) {
             expect(error).toBe(null);
-            expect(collection.list).toEqual([]);
+            expect(summary.list).toEqual([]);
             expect(summary.matched).toEqual(0);
             expect(summary.scanned).toEqual(1);
+            done();
+        });
+    });
+
+    it('should not add the results of a previous call', function (done) {
+        var dir = path.join(fixtures, 'project');
+
+        analyzer.analyze(dir, function (error, first) {
+            expect(error).toBe(null);
+            analyzer.analyze(dir, function (secondError, second) {
+                expect(secondError).toBe(null);
+                expect(counts(second)).toEqual({ map: 2, each: 1, property: 1, size: 1 });
+                expect(second.list).toEqual(first.list);
+                expect(second.list).not.toBe(first.list);
+                done();
+            });
+        });
+    });
+
+    it('should keep independent results of calls running at the same time', function (done) {
+        var pending = 2;
+        var results = {};
+
+        function finish(name) {
+            return function (error, summary) {
+                expect(error).toBe(null);
+                results[name] = counts(summary);
+                if (--pending === 0) {
+                    expect(results.project).toEqual({ map: 2, each: 1, property: 1, size: 1 });
+                    expect(results.empty).toEqual({});
+                    done();
+                }
+            };
+        }
+
+        analyzer.analyze(path.join(fixtures, 'project'), finish('project'));
+        analyzer.analyze(path.join(fixtures, 'empty'), finish('empty'));
+    });
+
+    it('should order methods by calls, then ties by name', function (done) {
+        fs.mkdirSync(tmpRoot, { recursive: true });
+        var dir = fs.mkdtempSync(path.join(tmpRoot, 'ties-'));
+        fs.writeFileSync(path.join(dir, 'a.js'), '_.zip(a); _.extend(a); _.map(a); _.map(b); _.each(c);\n');
+
+        analyzer.analyze(dir, function (error, summary) {
+            fs.rmSync(dir, { recursive: true, force: true });
+            expect(error).toBe(null);
+            expect(summary.list).toEqual([
+                { value: 'map', quantity: 2 },
+                { value: 'each', quantity: 1 },
+                { value: 'extend', quantity: 1 },
+                { value: 'zip', quantity: 1 }
+            ]);
             done();
         });
     });

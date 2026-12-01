@@ -49,34 +49,34 @@ Options:
 - `-h, --help` - show the usage,
 - `-v, --version` - print the version.
 
-The last line says in how many of the scanned files at least one call was found. The report lists up to 100 methods; when there are more, it says how many were left out. A missing path ends with exit code 1, an unknown option with exit code 2.
+The last line says in how many of the scanned files at least one call was found. The report lists up to 100 methods, by the number of calls (methods with the same number of calls in alphabetical order); when there are more, it says how many were left out. A missing path ends with exit code 1, an unknown option with exit code 2.
 
 ```
 Report: Underscore.js methods usage statistics:
  - 25 assert
  - 8 extend
  - 8 isObject
- - 7 isEmpty
  - 7 defaults
  - 7 findWhere
+ - 7 isEmpty
  - 6 isFunction
  - 4 isBoolean
- - 3 reject
- - 3 sortBy
+ - 3 bindAll
  - 3 find
  - 3 has
- - 3 size
- - 3 result
- - 3 bindAll
  - 3 isString
+ - 3 reject
+ - 3 result
+ - 3 size
+ - 3 sortBy
  - 2 every
- - 1 unique
- - 1 pluck
- - 1 isArray
- - 1 isUndefined
  - 1 contains
  - 1 each
+ - 1 isArray
  - 1 isNull
+ - 1 isUndefined
+ - 1 pluck
+ - 1 unique
 
 Found calls in 48 of 123 files.
 ```

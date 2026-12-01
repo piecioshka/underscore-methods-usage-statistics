@@ -1,7 +1,7 @@
 'use strict';
 
 var fs = require('fs');
-var unique = require('./collection');
+var collection = require('./collection');
 var files = require('./files');
 var source = require('./source');
 var options = require('./options');
@@ -13,9 +13,9 @@ var REPORT_LIMIT = 100;
 // needs every scanned file (not only the matching lines), and the tool works
 // the same on every system (also on Windows and with grep variants like ugrep).
 
-// Counts the underscore calls in one file. Returns the number of calls, or -1
-// for a binary file (which is not scanned).
-function scanFile(file) {
+// Counts the underscore calls in one file into `counts`. Returns the
+// number of calls, or -1 for a binary file (which is not scanned).
+function scanFile(file, counts) {
     var buffer = fs.readFileSync(file);
 
     if (files.isBinary(buffer)) {
@@ -27,16 +27,18 @@ function scanFile(file) {
     var calls = source.findCalls(code);
 
     calls.forEach(function (name) {
-        unique.increase(name);
+        counts.increase(name);
     });
 
     return calls.length;
 }
 
-// Scans the given paths (files and directories) and fills the collection.
-// `callback(error, summary)` gets `{ scanned, matched, methods }`: the number
-// of scanned files, of files with at least one call and of distinct methods
-// (before the report is cut to the top 100).
+// Scans the given paths (files and directories) into a new collection, so
+// every call is independent of the previous ones. `callback(error, summary)`
+// gets `{ scanned, matched, methods, list }`: the number of scanned files, of
+// files with at least one call and of distinct methods (before the report is
+// cut to the top 100), and the report as a list of `{ value, quantity }`
+// (calls descending, ties by name ascending, top 100).
 function analyze(paths, analyzeOptions, callback) {
     if (typeof analyzeOptions === 'function') {
         callback = analyzeOptions;
@@ -48,11 +50,12 @@ function analyze(paths, analyzeOptions, callback) {
     var onWarning = analyzeOptions && analyzeOptions.onWarning;
 
     setImmediate(function () {
-        var summary = { scanned: 0, matched: 0, methods: 0 };
+        var counts = collection.createCollection();
+        var summary = { scanned: 0, matched: 0, methods: 0, list: counts.list };
 
         try {
             files.collectFiles(list, extensions, onWarning).forEach(function (file) {
-                var calls = scanFile(file);
+                var calls = scanFile(file, counts);
 
                 if (calls >= 0) {
                     summary.scanned++;
@@ -65,9 +68,9 @@ function analyze(paths, analyzeOptions, callback) {
             return callback(error);
         }
 
-        unique.sort();
-        summary.methods = unique.list.length;
-        unique.cut(REPORT_LIMIT);
+        counts.sort();
+        summary.methods = counts.list.length;
+        counts.cut(REPORT_LIMIT);
         callback(null, summary);
     });
 }
@@ -89,7 +92,7 @@ module.exports = {
                 return;
             }
 
-            unique.print(summary);
+            collection.printReport(summary.list, summary);
         });
     }
 };
