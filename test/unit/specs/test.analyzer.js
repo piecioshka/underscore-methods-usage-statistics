@@ -5,7 +5,22 @@ var analyzer = require('../../../src/analyzer');
 var collection = require('../../../src/collection');
 var childProcess = require('child_process');
 
+var fs = require('fs');
+
 var fixtures = path.join(__dirname, '..', 'fixtures');
+var tmpRoot = path.join(__dirname, '..', '..', '..', 'tmp');
+
+// Copies the fixture project to tmp/ and adds a node_modules directory there,
+// so the "skip node_modules" case does not depend on a committed node_modules.
+function createProjectWithNodeModules() {
+    fs.mkdirSync(tmpRoot, { recursive: true });
+    var dir = fs.mkdtempSync(path.join(tmpRoot, 'project-'));
+    fs.cpSync(path.join(fixtures, 'project'), dir, { recursive: true });
+    var lib = path.join(dir, 'node_modules', 'underscore');
+    fs.mkdirSync(lib, { recursive: true });
+    fs.writeFileSync(path.join(lib, 'index.js'), '_.zip(a, b);\n');
+    return dir;
+}
 
 function counts() {
     var result = {};
@@ -81,8 +96,11 @@ describe('General', function () {
     });
 
     it('should skip node_modules', function (done) {
-        analyzer.analyze(path.join(fixtures, 'project'), function () {
+        var dir = createProjectWithNodeModules();
+        analyzer.analyze(dir, function () {
+            fs.rmSync(dir, { recursive: true, force: true });
             expect(counts().zip).toBeUndefined();
+            expect(counts().map).toEqual(2);
             done();
         });
     });
