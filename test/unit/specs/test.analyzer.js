@@ -1,22 +1,30 @@
 'use strict';
 
+var path = require('path');
 var analyzer = require('../../../src/analyzer');
 var collection = require('../../../src/collection');
 var childProcess = require('child_process');
 
+var fixtures = path.join(__dirname, '..', 'fixtures');
+
+function counts() {
+    var result = {};
+    collection.list.forEach(function (item) {
+        result[item.value] = item.quantity;
+    });
+    return result;
+}
+
 describe('General', function () {
     var originalExecFile;
-    var originalArgv2;
 
     beforeEach(function () {
         originalExecFile = childProcess.execFile;
-        originalArgv2 = process.argv[2];
+        collection.list.length = 0;
     });
 
     afterEach(function () {
         childProcess.execFile = originalExecFile;
-        process.argv[2] = originalArgv2;
-        delete require.cache[require.resolve('../../../src/analyzer')];
         collection.list.length = 0;
     });
 
@@ -24,47 +32,74 @@ describe('General', function () {
         expect(analyzer).toEqual(jasmine.any(Object));
         expect(analyzer.setup).toEqual(jasmine.any(Function));
         expect(analyzer.parse).toEqual(jasmine.any(Function));
+        expect(analyzer.analyze).toEqual(jasmine.any(Function));
     });
 
     it('should parse grep output into underscore method statistics', function () {
-        analyzer.parse([
+        var files = analyzer.parse([
             'lib/demo.js: _.map(',
             'lib/demo.js: _.filter(',
-            'lib/demo.js: _.map(',
+            'lib/other.js:_.map(',
             ''
         ]);
 
-        expect(collection.list).toEqual([
-            { value: 'map', quantity: 2 },
-            { value: 'filter', quantity: 1 }
-        ]);
+        expect(counts()).toEqual({ map: 2, filter: 1 });
+        expect(files).toEqual(2);
     });
 
-    it('should invoke grep with a literal path operand', function () {
-        var pathArg = '-src';
-        var captured;
+    it('should keep a colon in the file name', function () {
+        var files = analyzer.parse(['a:b.js:_.each(', 'a:b.js: _.each(']);
 
-        process.argv[2] = pathArg;
-        childProcess.execFile = function (command, args, options, callback) {
-            captured = {
-                command: command,
-                args: args,
-                options: options,
-                callback: callback
-            };
+        expect(counts()).toEqual({ each: 2 });
+        expect(files).toEqual(1);
+    });
 
-            callback(null, 'lib/demo.js: _.map(\n');
-        };
+    it('should pass the path to grep as a literal operand', function () {
+        var args = analyzer.grepArgs('-src');
 
-        var customAnalyzer = require('../../../src/analyzer');
-        customAnalyzer.setup();
+        expect(args.indexOf('-e')).toBeGreaterThan(-1);
+        expect(args[args.length - 2]).toEqual('--');
+        expect(args[args.length - 1]).toEqual('-src');
+    });
 
-        expect(captured.command).toEqual('grep');
-        expect(captured.args[0]).toEqual('-R');
-        expect(captured.args[1]).toEqual('-e');
-        expect(captured.args[2]).toEqual(jasmine.any(String));
-        expect(captured.args[3]).toEqual('--');
-        expect(captured.args[4]).toEqual(pathArg);
-        expect(captured.options).toEqual({ maxBuffer: 1024 * 5000 });
+    it('should count every call, also many in one line', function (done) {
+        analyzer.analyze(path.join(fixtures, 'project'), function (error, files) {
+            expect(error).toBe(null);
+            // `_.identity` is passed as a reference, not called, so it is skipped.
+            expect(counts()).toEqual({ map: 2, each: 1, property: 1, size: 1 });
+            expect(files).toEqual(2);
+            done();
+        });
+    });
+
+    it('should not count identifiers ending with an underscore', function (done) {
+        analyzer.analyze(path.join(fixtures, 'project'), function () {
+            expect(counts().bar).toBeUndefined();
+            expect(counts().a).toBeUndefined();
+            done();
+        });
+    });
+
+    it('should skip node_modules', function (done) {
+        analyzer.analyze(path.join(fixtures, 'project'), function () {
+            expect(counts().zip).toBeUndefined();
+            done();
+        });
+    });
+
+    it('should return an empty report when nothing matches', function (done) {
+        analyzer.analyze(path.join(fixtures, 'empty'), function (error, files) {
+            expect(error).toBe(null);
+            expect(collection.list).toEqual([]);
+            expect(files).toEqual(0);
+            done();
+        });
+    });
+
+    it('should return an error for a missing directory', function (done) {
+        analyzer.analyze(path.join(fixtures, 'missing'), function (error) {
+            expect(error).toEqual(jasmine.any(Error));
+            done();
+        });
     });
 });

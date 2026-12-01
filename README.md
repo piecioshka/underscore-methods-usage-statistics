@@ -15,6 +15,8 @@
 All idea is to grep files with simple regular expression to find all instances of any underscore method called.
 Display simple report after process completed.
 
+Every call (`_.map(`) and property access (`_.map.call`) is counted, also many in one line. Directories `node_modules` and `.git` are skipped.
+
 ![](https://underscorejs.org/docs/images/underscore.png)
 
 ## CLI
