@@ -12,11 +12,17 @@ if (args.indexOf('-h') !== -1 || args.indexOf('--help') !== -1) {
         '  directory    Directory to scan recursively (default: current directory).',
         '',
         'Options:',
-        '  -h, --help   Show this help and exit.',
+        '  -h, --help     Show this help and exit.',
+        '  -v, --version  Show the version and exit.',
         '',
         'Example:',
         '  underscore-methods-usage-statistics ./src'
     ].join('\n'));
+    process.exit(0);
+}
+
+if (args.indexOf('-v') !== -1 || args.indexOf('--version') !== -1) {
+    console.log(require('../package.json').version);
     process.exit(0);
 }
 

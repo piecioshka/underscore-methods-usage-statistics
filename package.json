@@ -3,6 +3,9 @@
     "description": "🔨 Display statistics of Underscore.js methods",
     "version": "1.1.1",
     "license": "MIT",
+    "engines": {
+        "node": ">=20"
+    },
     "author": {
         "name": "Piotr Kowalski",
         "email": "piecioshka@gmail.com",
@@ -23,7 +26,6 @@
     },
     "files": [
         "src",
-        "index.js",
         "package.json",
         "README.md",
         "LICENSE"

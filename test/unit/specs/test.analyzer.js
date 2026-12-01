@@ -52,9 +52,9 @@ describe('General', function () {
 
     it('should parse grep output into underscore method statistics', function () {
         var files = analyzer.parse([
-            'lib/demo.js: _.map(',
-            'lib/demo.js: _.filter(',
-            'lib/other.js:_.map(',
+            'lib/demo.js\0var a = _.map(b);',
+            'lib/demo.js\0 _.filter(c);',
+            'lib/other.js\0_.map(d);',
             ''
         ]);
 
@@ -63,10 +63,34 @@ describe('General', function () {
     });
 
     it('should keep a colon in the file name', function () {
-        var files = analyzer.parse(['a:b.js:_.each(', 'a:b.js: _.each(']);
+        var files = analyzer.parse(['a:b.js\0_.each(x);', 'a:b.js\0 _.each(y);']);
 
         expect(counts()).toEqual({ each: 2 });
         expect(files).toEqual(1);
+    });
+
+    it('should count nested calls in one line', function () {
+        analyzer.parse(['a.js\0_.filter(_.map(x, f), g);']);
+
+        expect(counts()).toEqual({ filter: 1, map: 1 });
+    });
+
+    it('should count every nested and chained call in a project', function (done) {
+        analyzer.analyze(path.join(fixtures, 'nested'), function (error, files) {
+            expect(error).toBe(null);
+            expect(counts()).toEqual({
+                filter: 1,
+                map: 1,
+                chain: 2,
+                keys: 1,
+                first: 1,
+                sortBy: 1,
+                uniq: 1,
+                size: 1
+            });
+            expect(files).toEqual(1);
+            done();
+        });
     });
 
     it('should pass the path to grep as a literal operand', function () {
@@ -111,6 +135,16 @@ describe('General', function () {
             expect(collection.list).toEqual([]);
             expect(files).toEqual(0);
             done();
+        });
+    });
+
+    it('should print the version with --version and -v', function () {
+        var cli = path.join(__dirname, '..', '..', '..', 'bin', 'cli.js');
+        var version = require('../../../package.json').version;
+
+        ['--version', '-v'].forEach(function (flag) {
+            var output = childProcess.execFileSync(process.execPath, [cli, flag], { encoding: 'utf8' });
+            expect(output.trim()).toEqual(version);
         });
     });
 

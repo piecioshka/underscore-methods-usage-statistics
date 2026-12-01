@@ -15,7 +15,7 @@
 All idea is to grep files with simple regular expression to find all instances of any underscore method called.
 Display simple report after process completed.
 
-Every call (`_.map(`) and property access (`_.map.call`) is counted, also many in one line. Directories `node_modules` and `.git` are skipped.
+Every call (`_.map(`) and property access (`_.map.call`) is counted, also many in one line and nested ones (`_.filter(_.map(x, f), g)` counts both `filter` and `map`). Directories `node_modules` and `.git` and binary files are skipped.
 
 ![](https://underscorejs.org/docs/images/underscore.png)
 
@@ -30,6 +30,8 @@ npm install -g underscore-methods-usage-statistics
 ```bash
 underscore-methods-usage-statistics ~/projects/sample-project/
 ```
+
+Options: `-h, --help` shows the usage, `-v, --version` prints the version.
 
 ```
 Report: Underscore.js methods usage statistics:
